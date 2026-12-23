@@ -1,0 +1,13 @@
+﻿dataset/*.zip
+dataset/*.rar
+dataset/*.csv
+dataset/*.parquet
+dataset/*.obj
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.idea/
+.vscode/
+*.log
+.env
