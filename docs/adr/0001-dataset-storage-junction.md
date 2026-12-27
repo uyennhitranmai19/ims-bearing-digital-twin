@@ -1,0 +1,3 @@
+# 0001. Lưu trữ Dataset tại Ổ E và Liên kết NTFS Junction
+
+Bộ dữ liệu NASA Prognostics và mô hình 3D có dung lượng lớn (~1.35 GB), nếu lưu trực tiếp trên thư mục làm việc ở ổ `D:\` (nằm trong thư mục đồng bộ OneDrive) sẽ làm nghẽn băng thông và cạn kiệt dung lượng đám mây. Nhóm quyết định chuyển toàn bộ tệp tin vật lý của `dataset/` sang ổ cứng cục bộ `E:\Studying Drive\UIT\Công nghệ phân tích dữ liệu lớn\Final Project\dataset` và tạo một liên kết thư mục (NTFS Junction) tại `D:\...\Final Project\dataset`. Quyết định này giúp các script Python, PySpark và Web 3D bên trong `Final Project/` vẫn sử dụng đường dẫn tương đối `./dataset/...` bình thường mà không tiêu tốn dung lượng đồng bộ OneDrive.

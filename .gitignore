@@ -1,13 +1,44 @@
-﻿dataset/*.zip
-dataset/*.rar
-dataset/*.csv
-dataset/*.parquet
-dataset/*.obj
+# Raw & large NASA archives (never commit >100MB files to GitHub)
+dataset/**/*.zip
+dataset/**/*.rar
+dataset/**/*.7z
+dataset/**/*.tar
+dataset/**/*.tar.gz
+dataset/**/1st_test/
+dataset/**/2nd_test/
+dataset/**/3rd_test/
+dataset/**/4th_test/
+
+# Exclude third-party reference notebooks/README cloned inside 2_IMS_Bearing
+dataset/2_IMS_Bearing/*.ipynb
+dataset/2_IMS_Bearing/README.md
+dataset/2_IMS_Bearing/.gitignore
+
+# Keep small ready-to-run artifacts tracked for teammates
+!dataset/README.md
+!dataset/2_IMS_Bearing/processed_features/*.csv
+!dataset/2_IMS_Bearing/Readme Document for IMS Bearing Data.pdf
+!dataset/5_3D_Models_Digital_Twin/roller_bearing.obj
+
+# Generated Big Data outputs & saved models
+output/
+models/
+checkpoints/
+**/*.parquet
+*.parquet
+
+# Python / Jupyter / IDE / OS
 __pycache__/
 *.py[cod]
+.ipynb_checkpoints/
 .venv/
 venv/
 .idea/
 .vscode/
+.DS_Store
+Thumbs.db
 *.log
+
+# Local secrets & environment overrides
 .env
+config/settings.env

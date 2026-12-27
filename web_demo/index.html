@@ -1,0 +1,1532 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Digital Twin 3D — NASA IMS Bearing Predictive Maintenance</title>
+  <style>
+    :root {
+      --bg: #0b101a;
+      --panel: #111827;
+      --panel-2: #151e30;
+      --border: #233048;
+      --text: #e6edf7;
+      --muted: #8fa0bc;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --crit: #ef4444;
+      --accent: #38bdf8;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+      background: radial-gradient(circle at 20% 0%, #132038 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+
+    /* Header */
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 20px;
+      background: rgba(17, 24, 39, 0.85);
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(8px);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--ok);
+      box-shadow: 0 0 12px var(--ok);
+      transition: background 0.3s, box-shadow 0.3s;
+    }
+    .brand-dot.warn { background: var(--warn); box-shadow: 0 0 12px var(--warn); }
+    .brand-dot.crit { background: var(--crit); box-shadow: 0 0 14px var(--crit); animation: pulse 1s infinite; }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.25); opacity: 0.7; }
+    }
+
+    h1 {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+    }
+
+    .subtitle {
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    .header-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .badge {
+      font-size: 11px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      background: rgba(56, 189, 248, 0.1);
+      color: #7dd3fc;
+      white-space: nowrap;
+    }
+    .badge.live {
+      border-color: rgba(34, 197, 94, 0.65);
+      background: rgba(34, 197, 94, 0.16);
+      color: #86efac;
+    }
+    .badge.live-wait {
+      border-color: rgba(245, 158, 11, 0.6);
+      background: rgba(245, 158, 11, 0.15);
+      color: #fcd34d;
+    }
+    .badge.live-err {
+      border-color: rgba(239, 68, 68, 0.6);
+      background: rgba(239, 68, 68, 0.16);
+      color: #fca5a5;
+    }
+    .hidden { display: none !important; }
+
+    .live-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .live-status-text {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: #cbd5e1;
+    }
+    .live-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--warn);
+      display: inline-block;
+    }
+    .live-dot.ok { background: var(--ok); box-shadow: 0 0 8px var(--ok); animation: pulse 1.2s infinite; }
+    .live-dot.err { background: var(--crit); }
+
+    .seg {
+      display: inline-flex;
+      background: #0d1422;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 2px;
+    }
+
+    .seg button {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 11px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .seg button.active {
+      background: #1e293b;
+      color: #fff;
+      box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.45);
+    }
+
+    /* Main Grid */
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: minmax(0, 1.55fr) minmax(340px, 1fr);
+      gap: 14px;
+      padding: 14px 20px 18px;
+    }
+
+    @media (max-width: 1024px) {
+      main { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: rgba(17, 24, 39, 0.9);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(21, 30, 48, 0.65);
+    }
+
+    .card-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: #cbd5e1;
+    }
+
+    .card-meta {
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    /* 3D Viewport */
+    .viewport-wrap {
+      position: relative;
+      flex: 1;
+      min-height: 410px;
+      background:
+        radial-gradient(circle at 50% 45%, #16233c 0%, #0a101b 75%);
+    }
+
+    #canvas3d {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+    }
+    #canvas3d:active { cursor: grabbing; }
+
+    .vp-overlay-top {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+      gap: 10px;
+    }
+
+    .status-pill {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      background: rgba(11, 16, 26, 0.82);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .status-pill.warn { border-color: rgba(245, 158, 11, 0.6); color: #fcd34d; }
+    .status-pill.crit { border-color: rgba(239, 68, 68, 0.75); color: #fca5a5; background: rgba(69, 10, 10, 0.72); }
+
+    .vp-hint {
+      font-size: 11px;
+      color: var(--muted);
+      background: rgba(11, 16, 26, 0.7);
+      border: 1px solid var(--border);
+      padding: 5px 10px;
+      border-radius: 8px;
+    }
+
+    .vp-legend {
+      position: absolute;
+      bottom: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .heat-bar-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(11, 16, 26, 0.82);
+      border: 1px solid var(--border);
+      padding: 5px 10px;
+      border-radius: 8px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .heat-bar {
+      width: 110px;
+      height: 8px;
+      border-radius: 4px;
+      background: linear-gradient(90deg, #22c55e 0%, #eab308 50%, #ef4444 100%);
+    }
+
+    /* Playback Bar */
+    .playback {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      border-top: 1px solid var(--border);
+      background: rgba(13, 20, 34, 0.9);
+    }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: #1a2438;
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .btn:hover { background: #24324d; border-color: #3b4f74; }
+    .btn.primary { background: #0284c7; border-color: #38bdf8; color: #fff; }
+    .btn.primary:hover { background: #0369a1; }
+    .btn.danger { background: rgba(239, 68, 68, 0.16); border-color: rgba(239, 68, 68, 0.5); color: #fca5a5; }
+    .btn.danger:hover { background: rgba(239, 68, 68, 0.28); }
+
+    .scrubber-wrap {
+      flex: 1;
+      min-width: 180px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .scrubber-wrap input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .ts-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Right column */
+    .side {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    /* Bearing cards grid */
+    .bearing-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      padding: 12px;
+    }
+
+    .b-card {
+      background: #0d1422;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px 11px;
+      cursor: pointer;
+      transition: all 0.2s;
+      position: relative;
+      overflow: hidden;
+    }
+    .b-card:hover { border-color: #3b537e; }
+    .b-card.selected {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.4);
+    }
+    .b-card.warn { border-color: rgba(245, 158, 11, 0.7); }
+    .b-card.crit {
+      border-color: rgba(239, 68, 68, 0.85);
+      background: linear-gradient(145deg, rgba(127, 29, 29, 0.3), #0d1422 70%);
+    }
+
+    .b-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+    .b-name { font-size: 13px; font-weight: 700; }
+    .b-tag {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      background: rgba(34, 197, 94, 0.16);
+      color: #86efac;
+    }
+    .b-tag.warn { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
+    .b-tag.crit { background: rgba(239, 68, 68, 0.25); color: #fca5a5; }
+
+    .b-metrics {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      font-variant-numeric: tabular-nums;
+    }
+    .m-label { font-size: 10px; color: var(--muted); }
+    .m-val { font-size: 12.5px; font-weight: 700; color: #f1f5f9; }
+
+    .b-fault {
+      margin-top: 6px;
+      font-size: 10.5px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .b-card.crit .b-fault { color: #fca5a5; font-weight: 600; }
+
+    /* Charts */
+    .chart-box {
+      padding: 10px 12px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .chart-canvas {
+      width: 100%;
+      height: 128px;
+      display: block;
+      background: #0b111e;
+      border: 1px solid #1e2a40;
+      border-radius: 8px;
+    }
+
+    .chart-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .dot-sw {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      margin-right: 4px;
+    }
+
+    /* Alert feed */
+    .alert-list {
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 148px;
+      overflow-y: auto;
+      font-size: 11.5px;
+    }
+
+    .alert-item {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 9px;
+      border-radius: 7px;
+      background: #0d1422;
+      border-left: 3px solid var(--ok);
+    }
+    .alert-item.warn { border-left-color: var(--warn); }
+    .alert-item.crit { border-left-color: var(--crit); background: rgba(127, 29, 29, 0.2); }
+    .alert-ts { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+    /* Pipeline strip */
+    footer {
+      padding: 8px 20px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11.5px;
+      color: var(--muted);
+      border-top: 1px solid var(--border);
+      background: rgba(11, 16, 26, 0.7);
+    }
+
+    .pipe {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .pipe-step {
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: #131d30;
+      border: 1px solid var(--border);
+      color: #cbd5e1;
+      font-size: 11px;
+    }
+    .pipe-step.active {
+      border-color: rgba(34, 197, 94, 0.5);
+      color: #86efac;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-dot" id="globalDot"></div>
+      <div>
+        <h1>Digital Twin 3D — Vòng Bi Công Nghiệp (NASA IMS Bearing)</h1>
+        <div class="subtitle" id="datasetDesc">Đang tải dữ liệu thật từ dataset...</div>
+      </div>
+    </div>
+
+    <div class="header-controls">
+      <span class="badge" id="modeBadge">OFFLINE DEMO • Dữ liệu thật CSV + roller_bearing.obj</span>
+      <div class="seg" id="modeSwitch">
+        <button data-mode="offline" class="active">Offline Demo</button>
+        <button data-mode="live">● Live (InfluxDB)</button>
+      </div>
+      <div class="seg" id="datasetSwitch">
+        <button data-set="set2" class="active">Set 2 • B1 Outer Race</button>
+        <button data-set="set1">Set 1 • B3 Inner / B4 Roller</button>
+      </div>
+      <div class="seg" id="viewSwitch">
+        <button data-view="shaft" class="active">Cụm 4 vòng bi</button>
+        <button data-view="single">Soi chi tiết 1 vòng bi</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- LEFT: 3D DIGITAL TWIN VIEWPORT -->
+    <section class="card">
+      <div class="card-header">
+        <span class="card-title" id="vpTitle">Mô hình 3D trục 4 vòng bi (Rexnord ZA-2115 • 2000 RPM)</span>
+        <span class="card-meta" id="vpMeta">Mesh gốc: 480 đỉnh / 768 tam giác × 4</span>
+      </div>
+
+      <div class="viewport-wrap">
+        <canvas id="canvas3d"></canvas>
+
+        <div class="vp-overlay-top">
+          <div class="status-pill" id="statusPill">● Hệ thống bình thường</div>
+          <div class="vp-hint">Kéo chuột: xoay 3D • Cuộn: zoom • Click vòng bi ở bảng phải để soi lỗi</div>
+        </div>
+
+        <div class="vp-legend">
+          <div class="heat-bar-box">
+            <span>Nhiệt/Năng lượng rung (suy diễn từ RMS):</span>
+            <span>Thấp</span>
+            <div class="heat-bar"></div>
+            <span>Nguy hiểm</span>
+          </div>
+          <div class="heat-bar-box" id="componentStatus">
+            Thành phần: Outer Ring / Inner Ring / 8 Con lăn
+          </div>
+        </div>
+      </div>
+
+      <div class="playback" id="offlinePlayback">
+        <button class="btn primary" id="btnPlay">⏸ Tạm dừng</button>
+        <button class="btn" id="btnSpeed">Tốc độ: 3×</button>
+        <button class="btn danger" id="btnJumpFault">⚡ Nhảy tới lúc hỏng</button>
+        <div class="scrubber-wrap">
+          <input type="range" id="scrubber" min="0" max="100" value="0" />
+          <div class="ts-row">
+            <span id="tsCurrent">--</span>
+            <span id="frameCount">0 / 0</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="playback hidden" id="livePlayback">
+        <div class="live-bar">
+          <div class="live-status-text">
+            <span class="live-dot" id="liveDot"></span>
+            <span id="liveStatusMsg">Đang kết nối /api/latest (InfluxDB)...</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span id="liveMeta" style="font-variant-numeric:tabular-nums;">0 mẫu</span>
+            <button class="btn" id="btnLiveClear">Xóa đồ thị</button>
+            <button class="btn primary" id="btnLiveBackOffline">Quay về Offline Demo</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT: TELEMETRY, CHARTS & ALERTS -->
+    <section class="side">
+      <!-- 4 Bearing Cards -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Trạng thái 4 vòng bi trên trục</span>
+          <span class="card-meta" id="selectedInfo">Đang chọn: B1</span>
+        </div>
+        <div class="bearing-grid" id="bearingGrid"></div>
+      </div>
+
+      <!-- Time-series Chart -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Phổ chỉ số rung động thời gian thực</span>
+          <div class="seg" id="metricSwitch">
+            <button data-metric="rms" class="active">RMS</button>
+            <button data-metric="kurt">Kurtosis</button>
+          </div>
+        </div>
+        <div class="chart-box">
+          <canvas id="chartCanvas" class="chart-canvas"></canvas>
+          <div class="chart-legend">
+            <span><i class="dot-sw" style="background:#38bdf8"></i>B1</span>
+            <span><i class="dot-sw" style="background:#a78bfa"></i>B2</span>
+            <span><i class="dot-sw" style="background:#34d399"></i>B3</span>
+            <span><i class="dot-sw" style="background:#fbbf24"></i>B4</span>
+            <span id="threshLabel" style="margin-left:auto;color:#fca5a5">-- Ngưỡng cảnh báo: 0.16 / 0.25</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Alerts / Diagnosis -->
+      <div class="card" style="flex:1">
+        <div class="card-header">
+          <span class="card-title">Chẩn đoán MLlib & Cảnh báo (mô phỏng)</span>
+          <span class="card-meta" id="modelBadge">KMeans + RF Classifier</span>
+        </div>
+        <div class="alert-list" id="alertList"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="pipe">
+      <span>Luồng Big Data dự kiến:</span>
+      <span class="pipe-step active">IMS CSV / 20kHz</span>→
+      <span class="pipe-step active">Kafka</span>→
+      <span class="pipe-step active">Spark Streaming</span>→
+      <span class="pipe-step active">MLlib + GraphFrames</span>→
+      <span class="pipe-step active">InfluxDB</span>→
+      <span class="pipe-step active">Web 3D Digital Twin</span>
+    </div>
+    <span>Ghi chú: Ảnh nhiệt 3D được suy diễn từ năng lượng rung RMS (bộ IMS không có camera hồng ngoại thật).</span>
+  </footer>
+
+  <script src="data.js"></script>
+  <script>
+    const DT = window.DIGITAL_TWIN_DATA;
+    const MESH = DT.mesh;
+
+    // Color palette per bearing for chart
+    const B_COLORS = ["#38bdf8", "#a78bfa", "#34d399", "#fbbf24"];
+
+    // Thresholds matching real IMS Bearing CSV ranges
+    const THRESHOLDS = {
+      set2: { rmsWarn: 0.13, rmsCrit: 0.22, kurtWarn: 6.0, kurtCrit: 10.0 },
+      set1: { rmsWarn: 0.18, rmsCrit: 0.28, kurtWarn: 8.0, kurtCrit: 15.0 }
+    };
+
+    // State
+    const state = {
+      mode: "offline",     // "offline" | "live"
+      setId: "set2",
+      view: "shaft",       // "shaft" | "single"
+      selectedBearing: 1,  // 1..4
+      metric: "rms",       // "rms" | "kurt"
+      idx: 0,
+      playing: true,
+      speed: 3,
+      spinAngle: 0,
+      yaw: -0.58,
+      pitch: 0.34,
+      zoom: 1.0,
+      dragging: false,
+      lastX: 0,
+      lastY: 0,
+      alerts: [],
+      lastAlertKey: "",
+      liveHistory: [],
+      liveStatus: "idle",  // "idle" | "waiting" | "connected" | "offline_token" | "error"
+      liveMessage: "",
+      liveTimer: null,
+      liveLastSig: "",
+      liveSetName: "set2"
+    };
+
+    const STANDBY_FRAME = {
+      ts: "Đang chờ dữ liệu live...",
+      b: [
+        { rms: 0.06, kurt: 3.0, p2p: 0.25, cluster: 0, predCode: 0, faultType: "Healthy" },
+        { rms: 0.06, kurt: 3.0, p2p: 0.25, cluster: 0, predCode: 0, faultType: "Healthy" },
+        { rms: 0.06, kurt: 3.0, p2p: 0.25, cluster: 0, predCode: 0, faultType: "Healthy" },
+        { rms: 0.06, kurt: 3.0, p2p: 0.25, cluster: 0, predCode: 0, faultType: "Healthy" }
+      ]
+    };
+
+    // DOM refs
+    const canvas3d = document.getElementById("canvas3d");
+    const ctx3d = canvas3d.getContext("2d");
+    const chartCanvas = document.getElementById("chartCanvas");
+    const ctxChart = chartCanvas.getContext("2d");
+
+    const globalDot = document.getElementById("globalDot");
+    const modeBadge = document.getElementById("modeBadge");
+    const datasetSwitch = document.getElementById("datasetSwitch");
+    const offlinePlayback = document.getElementById("offlinePlayback");
+    const livePlayback = document.getElementById("livePlayback");
+    const liveDot = document.getElementById("liveDot");
+    const liveStatusMsg = document.getElementById("liveStatusMsg");
+    const liveMeta = document.getElementById("liveMeta");
+    const btnLiveClear = document.getElementById("btnLiveClear");
+    const btnLiveBackOffline = document.getElementById("btnLiveBackOffline");
+    const modelBadge = document.getElementById("modelBadge");
+    const datasetDesc = document.getElementById("datasetDesc");
+    const vpTitle = document.getElementById("vpTitle");
+    const vpMeta = document.getElementById("vpMeta");
+    const statusPill = document.getElementById("statusPill");
+    const componentStatus = document.getElementById("componentStatus");
+    const bearingGrid = document.getElementById("bearingGrid");
+    const selectedInfo = document.getElementById("selectedInfo");
+    const scrubber = document.getElementById("scrubber");
+    const tsCurrent = document.getElementById("tsCurrent");
+    const frameCount = document.getElementById("frameCount");
+    const threshLabel = document.getElementById("threshLabel");
+    const alertList = document.getElementById("alertList");
+    const btnPlay = document.getElementById("btnPlay");
+    const btnSpeed = document.getElementById("btnSpeed");
+    const btnJumpFault = document.getElementById("btnJumpFault");
+
+    function currentSet() { return DT.sets[state.setId]; }
+    function currentTh() {
+      const key = state.mode === "live" && THRESHOLDS[state.liveSetName] ? state.liveSetName : state.setId;
+      return THRESHOLDS[key] || THRESHOLDS.set2;
+    }
+    function activeFrame() {
+      if (state.mode === "live") {
+        return state.liveHistory.length > 0
+          ? state.liveHistory[state.liveHistory.length - 1]
+          : STANDBY_FRAME;
+      }
+      return currentSet().data[state.idx];
+    }
+
+    function healthInfo(reading, bNum) {
+      const th = currentTh();
+      const s = currentSet();
+      const rmsNorm = Math.max(0, Math.min(1, (reading.rms - 0.06) / (th.rmsCrit * 1.4 - 0.06)));
+      const kurtNorm = Math.max(0, Math.min(1, (reading.kurt - 3.2) / (th.kurtCrit * 1.5 - 3.2)));
+      const score = Math.max(rmsNorm, kurtNorm * 0.85);
+
+      // In Live mode, prioritize real Spark MLlib predictions (RF Classifier + KMeans cluster)
+      if (state.mode === "live" && typeof reading.predCode === "number") {
+        const cl = typeof reading.cluster === "number" ? reading.cluster : 0;
+        const ft = (reading.faultType || "Healthy").replace(/_/g, " ");
+        if (reading.predCode > 0 || reading.rms >= th.rmsCrit || reading.kurt >= th.kurtCrit) {
+          const labelFault = reading.predCode > 0 ? ft : "Rung động nguy hiểm";
+          return {
+            score: Math.max(score, 0.85),
+            level: "crit",
+            label: "Nguy hiểm",
+            faultText: `⚠ ${labelFault} • Cluster ${cl}`
+          };
+        }
+        if (cl === 1 || reading.rms >= th.rmsWarn || reading.kurt >= th.kurtWarn) {
+          return {
+            score: Math.max(score, 0.48),
+            level: "warn",
+            label: "Cảnh báo",
+            faultText: `Suy thoái sớm • Cluster ${cl}`
+          };
+        }
+        return {
+          score,
+          level: "ok",
+          label: "Bình thường",
+          faultText: `Ổn định • Cluster ${cl} (MLlib)`
+        };
+      }
+
+      let level = "ok", label = "Bình thường", faultText = "Ổn định • Cluster 0";
+      if (reading.rms >= th.rmsCrit || reading.kurt >= th.kurtCrit) {
+        level = "crit";
+        label = "Nguy hiểm";
+        if (bNum === s.faultBearing) {
+          faultText = `⚠ ${s.faultPart === "outer" ? "Outer Race Fault" : "Inner Race Fault"} • Cluster 2`;
+        } else if (s.secondaryFaultBearing && bNum === s.secondaryFaultBearing) {
+          faultText = "⚠ Roller Element Defect • Cluster 2";
+        } else {
+          faultText = "⚠ Rung lan truyền cao • Cluster 2";
+        }
+      } else if (reading.rms >= th.rmsWarn || reading.kurt >= th.kurtWarn) {
+        level = "warn";
+        label = "Cảnh báo";
+        faultText = "Bắt đầu suy thoái • Cluster 1";
+      }
+      return { score, level, label, faultText };
+    }
+
+    // Smooth green -> yellow -> red thermal color ramp
+    function heatColor(t) {
+      t = Math.max(0, Math.min(1, t));
+      let r, g, b;
+      if (t < 0.5) {
+        const k = t / 0.5;
+        r = 52 + (234 - 52) * k;
+        g = 197 + (179 - 197) * k;
+        b = 115 + (25 - 115) * k;
+      } else {
+        const k = (t - 0.5) / 0.5;
+        r = 234 + (239 - 234) * k;
+        g = 179 + (52 - 179) * k;
+        b = 25 + (52 - 25) * k;
+      }
+      return [r, g, b];
+    }
+
+    function partHeat(bNum, reading, partName, timeSec) {
+      const h = healthInfo(reading, bNum);
+      const s = currentSet();
+      const base = h.score;
+      const isRoller = partName.startsWith("roller_");
+      const pulse = 0.5 + 0.5 * Math.sin(timeSec * 8);
+
+      if (h.level === "ok") {
+        // Metallic cool steel with subtle green tint on healthy state
+        return { t: base * 0.28, metal: true, glow: 0 };
+      }
+
+      // Live MLlib fault-code -> 3D sub-part mapping
+      if (state.mode === "live" && typeof reading.predCode === "number") {
+        const matchPart =
+          (reading.predCode === 1 && partName === "outer") ||
+          (reading.predCode === 2 && partName === "inner") ||
+          (reading.predCode === 3 && isRoller);
+        if (matchPart) {
+          return { t: Math.min(1, 0.75 + base * 0.25), metal: false, glow: h.level === "crit" ? 0.55 + pulse * 0.45 : 0.25 };
+        }
+        return { t: Math.min(0.65, base * 0.55), metal: true, glow: 0 };
+      }
+
+      // Offline demo physical ground-truth highlight
+      const isPrimaryFault = bNum === s.faultBearing;
+      const isSecondaryFault = s.secondaryFaultBearing && bNum === s.secondaryFaultBearing;
+      if (isPrimaryFault && partName === s.faultPart) {
+        return { t: Math.min(1, 0.72 + base * 0.28), metal: false, glow: h.level === "crit" ? 0.55 + pulse * 0.45 : 0.25 };
+      }
+      if (isSecondaryFault && isRoller) {
+        return { t: Math.min(1, 0.7 + base * 0.3), metal: false, glow: h.level === "crit" ? 0.5 + pulse * 0.45 : 0.25 };
+      }
+      // Neighboring parts stay cooler / amber
+      return { t: Math.min(0.62, base * 0.52), metal: true, glow: 0 };
+    }
+
+    // Build bearing cards
+    function initBearingCards() {
+      bearingGrid.innerHTML = "";
+      for (let i = 1; i <= 4; i++) {
+        const el = document.createElement("div");
+        el.className = "b-card";
+        el.dataset.b = i;
+        el.innerHTML = `
+          <div class="b-top">
+            <span class="b-name">Bearing #${i}</span>
+            <span class="b-tag" id="btag${i}">OK</span>
+          </div>
+          <div class="b-metrics">
+            <div><div class="m-label">RMS</div><div class="m-val" id="brms${i}">--</div></div>
+            <div><div class="m-label">Kurt</div><div class="m-val" id="bkurt${i}">--</div></div>
+            <div><div class="m-label">P2P</div><div class="m-val" id="bp2p${i}">--</div></div>
+          </div>
+          <div class="b-fault" id="bfault${i}">--</div>
+        `;
+        el.addEventListener("click", () => {
+          state.selectedBearing = i;
+          if (state.view === "shaft") {
+            state.view = "single";
+            syncSegButtons("viewSwitch", "view", "single");
+          }
+          updateUI();
+        });
+        bearingGrid.appendChild(el);
+      }
+    }
+
+    function syncSegButtons(containerId, attr, val) {
+      document.querySelectorAll(`#${containerId} button`).forEach(btn => {
+        btn.classList.toggle("active", btn.dataset[attr] === val);
+      });
+    }
+
+    function pushAlert(ts, msg, level) {
+      const key = `${level}:${msg}`;
+      if (key === state.lastAlertKey) return;
+      state.lastAlertKey = key;
+      state.alerts.unshift({ ts, msg, level });
+      if (state.alerts.length > 20) state.alerts.pop();
+      alertList.innerHTML = state.alerts.map(a => `
+        <div class="alert-item ${a.level}">
+          <span>${a.msg}</span>
+          <span class="alert-ts">${a.ts.slice(11)}</span>
+        </div>
+      `).join("");
+    }
+
+    function setDataset(id) {
+      state.setId = id;
+      state.idx = 0;
+      state.alerts = [];
+      state.lastAlertKey = "";
+      state.selectedBearing = DT.sets[id].faultBearing;
+      scrubber.max = currentSet().data.length - 1;
+      scrubber.value = 0;
+      datasetDesc.textContent = currentSet().desc;
+      pushAlert(currentSet().data[0].ts, `Đã nạp ${currentSet().shortName} (${currentSet().data.length} điểm mô phỏng)`, "ok");
+      updateUI();
+    }
+
+    function setMode(mode) {
+      if (state.mode === mode) return;
+      state.mode = mode;
+      syncSegButtons("modeSwitch", "mode", mode);
+
+      if (state.liveTimer) {
+        clearInterval(state.liveTimer);
+        state.liveTimer = null;
+      }
+
+      const isLive = mode === "live";
+      datasetSwitch.classList.toggle("hidden", isLive);
+      offlinePlayback.classList.toggle("hidden", isLive);
+      livePlayback.classList.toggle("hidden", !isLive);
+      modelBadge.textContent = isLive ? "Live Spark MLlib (InfluxDB)" : "KMeans + RF (Offline Demo)";
+
+      if (isLive) {
+        state.alerts = [];
+        state.lastAlertKey = "";
+        datasetDesc.textContent = "Luồng trực tiếp: Kafka → Spark Structured Streaming (MLlib) → InfluxDB → Web 3D";
+        updateLiveBanner("waiting", "Đang kết nối /api/latest (InfluxDB)...");
+        pollLiveInflux();
+        state.liveTimer = setInterval(pollLiveInflux, 1500);
+      } else {
+        modeBadge.className = "badge";
+        modeBadge.textContent = "OFFLINE DEMO • Dữ liệu thật CSV + roller_bearing.obj";
+        datasetDesc.textContent = currentSet().desc;
+      }
+      updateUI();
+    }
+
+    function updateLiveBanner(status, msg) {
+      state.liveStatus = status;
+      state.liveMessage = msg;
+      liveStatusMsg.textContent = msg;
+      if (status === "connected") {
+        liveDot.className = "live-dot ok";
+        modeBadge.className = "badge live";
+        modeBadge.textContent = "● LIVE FROM INFLUXDB • Kafka → Spark MLlib";
+      } else if (status === "waiting" || status === "offline_token") {
+        liveDot.className = "live-dot";
+        modeBadge.className = "badge live-wait";
+        modeBadge.textContent = status === "offline_token"
+          ? "LIVE CHƯA CẤU HÌNH • Thiếu INFLUX_TOKEN trong .env"
+          : "LIVE ĐANG CHỜ • Chờ Spark Streaming đổ dữ liệu";
+      } else {
+        liveDot.className = "live-dot err";
+        modeBadge.className = "badge live-err";
+        modeBadge.textContent = "LỖI KẾT NỐI API • Chạy src/api/server.py (:8000)";
+      }
+    }
+
+    async function pollLiveInflux() {
+      if (state.mode !== "live") return;
+      try {
+        const res = await fetch("/api/latest", { cache: "no-store" });
+        const payload = await res.json();
+        if (!res.ok || payload.mode === "error") {
+          updateLiveBanner("error", `Lỗi InfluxDB API: ${payload.error || res.status}`);
+          return;
+        }
+        if (payload.mode === "offline_demo") {
+          updateLiveBanner("offline_token", "Chưa điền INFLUX_TOKEN trong .env — hãy tạo token tại localhost:8086 rồi dán vào .env.");
+          return;
+        }
+        const bearings = payload.bearings || {};
+        const keys = Object.keys(bearings);
+        if (keys.length === 0) {
+          updateLiveBanner("waiting", `Đã nối InfluxDB (${payload.org}/${payload.bucket}) — đang chờ kafka_producer.py & stream_to_influx.py...`);
+          return;
+        }
+
+        const prev = activeFrame();
+        let latestTs = new Date().toISOString();
+        const bArr = [];
+        for (let i = 1; i <= 4; i++) {
+          const raw = bearings[`B${i}`];
+          const fb = prev.b[i - 1];
+          if (raw) {
+            if (raw.test_set) state.liveSetName = raw.test_set;
+            if (raw.time) latestTs = raw.time;
+            bArr.push({
+              rms: Number(raw.rms ?? fb.rms),
+              kurt: Number(raw.kurtosis ?? fb.kurt),
+              p2p: Number(raw.peak2peak ?? fb.p2p),
+              cluster: Number(raw.cluster ?? 0),
+              predCode: Number(raw.pred_code ?? 0),
+              faultType: String(raw.fault_type ?? "Healthy")
+            });
+          } else {
+            bArr.push({ ...fb });
+          }
+        }
+
+        const sig = bArr.map(x => `${x.rms.toFixed(4)}:${x.kurt.toFixed(2)}:${x.predCode}`).join("|") + "@" + latestTs;
+        const tsFormatted = latestTs.replace("T", " ").slice(0, 19);
+        if (sig !== state.liveLastSig || state.liveHistory.length === 0) {
+          state.liveLastSig = sig;
+          state.liveHistory.push({ ts: tsFormatted, b: bArr });
+          if (state.liveHistory.length > 120) state.liveHistory.shift();
+        }
+
+        liveMeta.textContent = `${state.liveHistory.length} mẫu • ${tsFormatted.slice(11)}`;
+        updateLiveBanner("connected", `Đang nhận dữ liệu thật từ InfluxDB (${payload.bucket} • ${state.liveSetName.toUpperCase()})`);
+        updateUI();
+      } catch (err) {
+        updateLiveBanner("error", "Không gọi được /api/latest (cần mở qua http://localhost:8000 do src/api/server.py phục vụ).");
+      }
+    }
+
+    function updateUI() {
+      const s = currentSet();
+      const frame = activeFrame();
+      const th = currentTh();
+
+      if (state.mode === "offline") {
+        tsCurrent.textContent = frame.ts;
+        frameCount.textContent = `Snapshot ${state.idx + 1} / ${s.data.length}`;
+        scrubber.value = state.idx;
+      }
+      selectedInfo.textContent = `Đang chọn: Bearing #${state.selectedBearing}`;
+
+      if (state.view === "shaft") {
+        vpTitle.textContent = "Mô hình 3D trục 4 vòng bi (Rexnord ZA-2115 • 2000 RPM)";
+        vpMeta.textContent = "Mesh gốc roller_bearing.obj × 4 trên trục quay";
+      } else {
+        vpTitle.textContent = `Soi chi tiết Bearing #${state.selectedBearing} — Tách Outer / Inner / 8 Rollers`;
+        vpMeta.textContent = "Mesh gốc: 480 đỉnh / 768 tam giác";
+      }
+
+      if (state.metric === "rms") {
+        threshLabel.textContent = `--- Cảnh báo: ${th.rmsWarn} / Nguy hiểm: ${th.rmsCrit}`;
+      } else {
+        threshLabel.textContent = `--- Cảnh báo: ${th.kurtWarn} / Nguy hiểm: ${th.kurtCrit}`;
+      }
+
+      let worst = "ok";
+      let worstMsg = "Hệ thống hoạt động bình thường";
+      for (let i = 1; i <= 4; i++) {
+        const r = frame.b[i - 1];
+        const h = healthInfo(r, i);
+        const card = bearingGrid.querySelector(`.b-card[data-b="${i}"]`);
+        card.className = `b-card ${h.level === "ok" ? "" : h.level} ${state.selectedBearing === i ? "selected" : ""}`;
+        const tag = document.getElementById(`btag${i}`);
+        tag.className = `b-tag ${h.level === "ok" ? "" : h.level}`;
+        tag.textContent = h.label;
+        document.getElementById(`brms${i}`).textContent = r.rms.toFixed(3);
+        document.getElementById(`bkurt${i}`).textContent = r.kurt.toFixed(2);
+        document.getElementById(`bp2p${i}`).textContent = r.p2p.toFixed(2);
+        document.getElementById(`bfault${i}`).textContent = h.faultText;
+
+        if (h.level === "crit") {
+          worst = "crit";
+          worstMsg = `CẢNH BÁO ĐỎ — Bearing #${i}: ${h.faultText.replace("⚠ ", "")}`;
+          pushAlert(frame.ts, `B${i} vượt ngưỡng (RMS=${r.rms.toFixed(3)}, Kurt=${r.kurt.toFixed(1)}) → ${h.faultText.replace("⚠ ", "")}`, "crit");
+        } else if (h.level === "warn" && worst !== "crit") {
+          worst = "warn";
+          worstMsg = `Cảnh báo sớm — Bearing #${i} rung tăng bất thường`;
+          pushAlert(frame.ts, `B${i} chớm suy thoái (RMS=${r.rms.toFixed(3)}, Kurt=${r.kurt.toFixed(1)})`, "warn");
+        }
+      }
+
+      globalDot.className = `brand-dot ${worst === "ok" ? "" : worst}`;
+      statusPill.className = `status-pill ${worst === "ok" ? "" : worst}`;
+      statusPill.textContent = `● ${worstMsg}`;
+
+      const selR = frame.b[state.selectedBearing - 1];
+      const selH = healthInfo(selR, state.selectedBearing);
+      componentStatus.innerHTML =
+        `B${state.selectedBearing}: <strong style="color:${selH.level === "crit" ? "#fca5a5" : selH.level === "warn" ? "#fcd34d" : "#86efac"}">${selH.label}</strong> • ` +
+        `RMS <b>${selR.rms.toFixed(3)}</b> • Kurt <b>${selR.kurt.toFixed(2)}</b>`;
+
+      drawChart();
+    }
+
+    // 3D Software Renderer (zero CDN, uses real roller_bearing.obj geometry!)
+    function resizeCanvas(canvas) {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(10, Math.floor(rect.width * dpr));
+      const h = Math.max(10, Math.floor(rect.height * dpr));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      return { w, h, dpr };
+    }
+
+    function rotY(p, a) {
+      const c = Math.cos(a), s = Math.sin(a);
+      return [p[0] * c + p[2] * s, p[1], -p[0] * s + p[2] * c];
+    }
+    function rotX(p, a) {
+      const c = Math.cos(a), s = Math.sin(a);
+      return [p[0], p[1] * c - p[2] * s, p[1] * s + p[2] * c];
+    }
+    function rotZ(p, a) {
+      const c = Math.cos(a), s = Math.sin(a);
+      return [p[0] * c - p[1] * s, p[0] * s + p[1] * c, p[2]];
+    }
+
+    // Simple shaft cylinder mesh generated once for the 4-bearing overview
+    function buildShaftMesh() {
+      const verts = [], faces = [];
+      const n = 20, r = 1.18, zMin = -11.5, zMax = 11.5;
+      for (const z of [zMin, zMax]) {
+        for (let i = 0; i < n; i++) {
+          const a = (2 * Math.PI * i) / n;
+          verts.push([r * Math.cos(a), r * Math.sin(a), z]);
+        }
+      }
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        faces.push([i, j, n + j]);
+        faces.push([i, n + j, n + i]);
+      }
+      return { verts, faces };
+    }
+    const SHAFT = buildShaftMesh();
+
+    function render3D(timeSec) {
+      const { w, h } = resizeCanvas(canvas3d);
+      ctx3d.clearRect(0, 0, w, h);
+
+      // Subtle perspective grid backdrop
+      ctx3d.save();
+      ctx3d.strokeStyle = "rgba(56, 189, 248, 0.06)";
+      ctx3d.lineWidth = 1;
+      const step = Math.max(40, w / 16);
+      for (let x = (w / 2) % step; x < w; x += step) {
+        ctx3d.beginPath(); ctx3d.moveTo(x, 0); ctx3d.lineTo(x, h); ctx3d.stroke();
+      }
+      for (let y = (h / 2) % step; y < h; y += step) {
+        ctx3d.beginPath(); ctx3d.moveTo(0, y); ctx3d.lineTo(w, y); ctx3d.stroke();
+      }
+      ctx3d.restore();
+
+      const frame = activeFrame();
+      const cx = w * 0.5, cy = h * 0.51;
+      const camDist = state.view === "shaft" ? 28 / state.zoom : 11.2 / state.zoom;
+      const fov = Math.min(w, h) * (state.view === "shaft" ? 1.15 : 1.05);
+
+      const lightDir = [0.45, 0.72, 0.53];
+      const lLen = Math.hypot(...lightDir);
+      lightDir[0] /= lLen; lightDir[1] /= lLen; lightDir[2] /= lLen;
+
+      function project(worldP) {
+        let p = rotY(worldP, state.yaw);
+        p = rotX(p, state.pitch);
+        const z = p[2] + camDist;
+        const scale = fov / Math.max(1, z);
+        return { x: cx + p[0] * scale, y: cy - p[1] * scale, z, p };
+      }
+
+      const drawList = [];
+      const labels = [];
+
+      function pushMeshFaces(verts, faces, zOffset, spin, bearingIdx, isShaft) {
+        // Transform all vertices once
+        const reading = isShaft ? null : frame.b[bearingIdx];
+        const tVerts = new Array(verts.length);
+        for (let i = 0; i < verts.length; i++) {
+          let v = verts[i];
+          if (isShaft) {
+            v = rotZ(v, spin);
+            tVerts[i] = project(v);
+          } else {
+            // Outer ring stays stationary; inner ring spins at shaft speed; rollers orbit at ~0.42x
+            const isOuter = i < 144;
+            const isInner = i >= 144 && i < 288;
+            let lv = v;
+            if (isInner) lv = rotZ(v, spin);
+            else if (!isOuter) lv = rotZ(v, spin * 0.42);
+            // Tiny vibration jitter when bearing is in warn/crit!
+            let jx = 0, jy = 0;
+            if (reading) {
+              const hh = healthInfo(reading, bearingIdx + 1);
+              if (hh.level !== "ok") {
+                const amp = hh.level === "crit" ? 0.14 : 0.04;
+                jx = Math.sin(timeSec * 55 + bearingIdx * 2.1) * amp;
+                jy = Math.cos(timeSec * 61 + bearingIdx * 1.7) * amp;
+              }
+            }
+            tVerts[i] = project([lv[0] + jx, lv[1] + jy, lv[2] + zOffset]);
+          }
+        }
+
+        for (let fi = 0; fi < faces.length; fi++) {
+          const f = faces[fi];
+          const a = tVerts[f[0]], b = tVerts[f[1]], c = tVerts[f[2]];
+          const avgZ = (a.z + b.z + c.z) / 3;
+
+          // Compute face normal in view space
+          const ux = b.p[0] - a.p[0], uy = b.p[1] - a.p[1], uz = b.p[2] - a.p[2];
+          const vx = c.p[0] - a.p[0], vy = c.p[1] - a.p[1], vz = c.p[2] - a.p[2];
+          let nx = uy * vz - uz * vy;
+          let ny = uz * vx - ux * vz;
+          let nz = ux * vy - uy * vx;
+          const nLen = Math.hypot(nx, ny, nz) || 1;
+          nx /= nLen; ny /= nLen; nz /= nLen;
+
+          // Two-sided lighting so hollow inner walls look solid cleanly
+          const ndl = Math.abs(nx * lightDir[0] + ny * lightDir[1] + nz * lightDir[2]);
+          const spec = Math.pow(Math.max(0, ndl), 10) * 0.45;
+          const lit = 0.28 + ndl * 0.68;
+
+          let r, g, bl, stroke = null;
+          if (isShaft) {
+            const v = 90 + lit * 85;
+            r = v * 0.9; g = v * 0.97; bl = v * 1.1;
+          } else {
+            const part = MESH.parts[fi];
+            const info = partHeat(bearingIdx + 1, reading, part, timeSec);
+            if (info.metal && info.t < 0.22) {
+              // Cool machined steel
+              const baseTint = part === "outer" ? [125, 145, 175] : part === "inner" ? [155, 170, 195] : [200, 210, 225];
+              r = baseTint[0] * lit + spec * 180;
+              g = baseTint[1] * lit + spec * 195;
+              bl = baseTint[2] * lit + spec * 215;
+            } else {
+              const hc = heatColor(info.t);
+              const boost = 1 + info.glow * 0.45;
+              r = hc[0] * lit * boost + spec * 140;
+              g = hc[1] * lit * boost + spec * 120;
+              bl = hc[2] * lit * boost + spec * 100;
+              if (info.glow > 0.35) stroke = `rgba(255, 120, 100, ${0.25 + info.glow * 0.25})`;
+            }
+          }
+
+          drawList.push({
+            z: avgZ,
+            ax: a.x, ay: a.y, bx: b.x, by: b.y, cx: c.x, cy: c.y,
+            fill: `rgb(${Math.min(255, r) | 0},${Math.min(255, g) | 0},${Math.min(255, bl) | 0})`,
+            stroke
+          });
+        }
+      }
+
+      if (state.view === "shaft") {
+        // Draw rotating steel shaft + 4 bearings placed like NASA IMS test rig!
+        pushMeshFaces(SHAFT.verts, SHAFT.faces, 0, state.spinAngle, -1, true);
+        const zPositions = [-8.1, -2.7, 2.7, 8.1];
+        for (let i = 0; i < 4; i++) {
+          pushMeshFaces(MESH.verts, MESH.faces, zPositions[i], state.spinAngle, i, false);
+          const lp = project([0, 3.85, zPositions[i]]);
+          const hh = healthInfo(frame.b[i], i + 1);
+          labels.push({ x: lp.x, y: lp.y, text: `B${i + 1}`, sub: hh.label, level: hh.level });
+        }
+      } else {
+        // Single zoomed bearing view
+        const bi = state.selectedBearing - 1;
+        pushMeshFaces(MESH.verts, MESH.faces, 0, state.spinAngle, bi, false);
+        const lpO = project([0, 3.45, 0]);
+        const lpI = project([0, 1.55, 0.7]);
+        const lpR = project([2.15, 0, 0.7]);
+        labels.push({ x: lpO.x, y: lpO.y, text: "Outer Ring", sub: "Vòng ngoài", level: "info" });
+        labels.push({ x: lpI.x, y: lpI.y, text: "Inner Ring", sub: "Vòng trong", level: "info" });
+        labels.push({ x: lpR.x, y: lpR.y, text: "Rollers (×8)", sub: "Con lăn", level: "info" });
+      }
+
+      // Painter's algorithm sort (far -> near)
+      drawList.sort((a, b) => b.z - a.z);
+
+      for (let i = 0; i < drawList.length; i++) {
+        const d = drawList[i];
+        ctx3d.beginPath();
+        ctx3d.moveTo(d.ax, d.ay);
+        ctx3d.lineTo(d.bx, d.by);
+        ctx3d.lineTo(d.cx, d.cy);
+        ctx3d.closePath();
+        ctx3d.fillStyle = d.fill;
+        ctx3d.fill();
+        if (d.stroke) {
+          ctx3d.strokeStyle = d.stroke;
+          ctx3d.lineWidth = 0.8;
+          ctx3d.stroke();
+        }
+      }
+
+      // Draw crisp callout labels
+      ctx3d.save();
+      ctx3d.textAlign = "center";
+      ctx3d.textBaseline = "middle";
+      for (const lb of labels) {
+        const color = lb.level === "crit" ? "#ef4444" : lb.level === "warn" ? "#f59e0b" : lb.level === "info" ? "#38bdf8" : "#22c55e";
+        ctx3d.fillStyle = "rgba(11, 16, 26, 0.86)";
+        ctx3d.strokeStyle = color;
+        ctx3d.lineWidth = 1.4;
+        const bw = lb.level === "info" ? 96 : 66;
+        const bh = 30;
+        ctx3d.beginPath();
+        ctx3d.roundRect(lb.x - bw / 2, lb.y - bh / 2, bw, bh, 6);
+        ctx3d.fill();
+        ctx3d.stroke();
+        ctx3d.fillStyle = "#f1f5f9";
+        ctx3d.font = "bold 12px Segoe UI, sans-serif";
+        ctx3d.fillText(lb.text, lb.x, lb.y - 5);
+        ctx3d.fillStyle = color;
+        ctx3d.font = "10px Segoe UI, sans-serif";
+        ctx3d.fillText(lb.sub, lb.x, lb.y + 8);
+      }
+      ctx3d.restore();
+    }
+
+    // Live Time-Series Chart
+    function drawChart() {
+      const { w, h, dpr } = resizeCanvas(chartCanvas);
+      ctxChart.clearRect(0, 0, w, h);
+
+      const th = currentTh();
+      const isLive = state.mode === "live";
+      const data = isLive ? (state.liveHistory.length ? state.liveHistory : [STANDBY_FRAME]) : currentSet().data;
+      const lastIdx = isLive ? data.length - 1 : state.idx;
+      const metric = state.metric;
+      const warnVal = metric === "rms" ? th.rmsWarn : th.kurtWarn;
+      const critVal = metric === "rms" ? th.rmsCrit : th.kurtCrit;
+
+      let maxV = critVal * 1.35;
+      for (let i = 0; i <= lastIdx; i++) {
+        for (let b = 0; b < 4; b++) {
+          const val = data[i].b[b][metric];
+          if (val > maxV) maxV = val * 1.1;
+        }
+      }
+
+      const padL = 38 * dpr, padR = 10 * dpr, padT = 10 * dpr, padB = 18 * dpr;
+      const pw = w - padL - padR, ph = h - padT - padB;
+      const xSpan = isLive ? Math.max(10, data.length - 1) : Math.max(1, data.length - 1);
+      const xOf = (i) => padL + (i / xSpan) * pw;
+      const yOf = (v) => padT + ph - (Math.min(maxV, v) / maxV) * ph;
+
+      // Grid lines
+      ctxChart.strokeStyle = "rgba(148, 163, 184, 0.14)";
+      ctxChart.lineWidth = 1;
+      ctxChart.fillStyle = "#64748b";
+      ctxChart.font = `${10 * dpr}px Segoe UI, sans-serif`;
+      ctxChart.textAlign = "right";
+      ctxChart.textBaseline = "middle";
+      for (let g = 0; g <= 3; g++) {
+        const val = (maxV * g) / 3;
+        const y = yOf(val);
+        ctxChart.beginPath(); ctxChart.moveTo(padL, y); ctxChart.lineTo(w - padR, y); ctxChart.stroke();
+        ctxChart.fillText(metric === "rms" ? val.toFixed(2) : val.toFixed(0), padL - 5 * dpr, y);
+      }
+
+      // Threshold dashed lines
+      function drawDash(val, color) {
+        const y = yOf(val);
+        ctxChart.save();
+        ctxChart.setLineDash([4 * dpr, 4 * dpr]);
+        ctxChart.strokeStyle = color;
+        ctxChart.lineWidth = 1.2 * dpr;
+        ctxChart.beginPath(); ctxChart.moveTo(padL, y); ctxChart.lineTo(w - padR, y); ctxChart.stroke();
+        ctxChart.restore();
+      }
+      drawDash(warnVal, "rgba(245, 158, 11, 0.7)");
+      drawDash(critVal, "rgba(239, 68, 68, 0.8)");
+
+      // Lines B1..B4 up to current frame
+      for (let b = 0; b < 4; b++) {
+        ctxChart.beginPath();
+        ctxChart.strokeStyle = B_COLORS[b];
+        ctxChart.lineWidth = (b + 1 === state.selectedBearing ? 2.4 : 1.3) * dpr;
+        ctxChart.globalAlpha = b + 1 === state.selectedBearing ? 1.0 : 0.65;
+        for (let i = 0; i <= lastIdx; i++) {
+          const x = xOf(i), y = yOf(data[i].b[b][metric]);
+          if (i === 0) ctxChart.moveTo(x, y);
+          else ctxChart.lineTo(x, y);
+        }
+        ctxChart.stroke();
+      }
+      ctxChart.globalAlpha = 1;
+
+      // Playhead marker
+      const px = xOf(lastIdx);
+      ctxChart.strokeStyle = "rgba(56, 189, 248, 0.55)";
+      ctxChart.lineWidth = 1 * dpr;
+      ctxChart.beginPath(); ctxChart.moveTo(px, padT); ctxChart.lineTo(px, h - padB); ctxChart.stroke();
+    }
+
+    // Events
+    document.querySelectorAll("#modeSwitch button").forEach(btn => {
+      btn.addEventListener("click", () => setMode(btn.dataset.mode));
+    });
+
+    btnLiveClear.addEventListener("click", () => {
+      state.liveHistory = [];
+      state.liveLastSig = "";
+      liveMeta.textContent = "0 mẫu";
+      updateUI();
+    });
+
+    btnLiveBackOffline.addEventListener("click", () => setMode("offline"));
+
+    document.querySelectorAll("#datasetSwitch button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        syncSegButtons("datasetSwitch", "set", btn.dataset.set);
+        setDataset(btn.dataset.set);
+      });
+    });
+
+    document.querySelectorAll("#viewSwitch button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.view = btn.dataset.view;
+        syncSegButtons("viewSwitch", "view", state.view);
+        updateUI();
+      });
+    });
+
+    document.querySelectorAll("#metricSwitch button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.metric = btn.dataset.metric;
+        syncSegButtons("metricSwitch", "metric", state.metric);
+        updateUI();
+      });
+    });
+
+    btnPlay.addEventListener("click", () => {
+      state.playing = !state.playing;
+      btnPlay.textContent = state.playing ? "⏸ Tạm dừng" : "▶ Phát tiếp";
+    });
+
+    const SPEEDS = [1, 3, 8];
+    btnSpeed.addEventListener("click", () => {
+      const next = SPEEDS[(SPEEDS.indexOf(state.speed) + 1) % SPEEDS.length];
+      state.speed = next;
+      btnSpeed.textContent = `Tốc độ: ${next}×`;
+    });
+
+    btnJumpFault.addEventListener("click", () => {
+      const s = currentSet();
+      const th = currentTh();
+      let target = Math.floor(s.data.length * 0.9);
+      for (let i = 0; i < s.data.length; i++) {
+        const fb = s.data[i].b[s.faultBearing - 1];
+        if (fb.rms >= th.rmsCrit || fb.kurt >= th.kurtCrit) {
+          target = i;
+          break;
+        }
+      }
+      state.idx = target;
+      state.selectedBearing = s.faultBearing;
+      updateUI();
+    });
+
+    scrubber.addEventListener("input", () => {
+      state.idx = parseInt(scrubber.value, 10);
+      updateUI();
+    });
+
+    // Mouse orbit & zoom
+    canvas3d.addEventListener("pointerdown", e => {
+      state.dragging = true;
+      state.lastX = e.clientX;
+      state.lastY = e.clientY;
+      canvas3d.setPointerCapture(e.pointerId);
+    });
+    canvas3d.addEventListener("pointermove", e => {
+      if (!state.dragging) return;
+      const dx = e.clientX - state.lastX;
+      const dy = e.clientY - state.lastY;
+      state.lastX = e.clientX;
+      state.lastY = e.clientY;
+      state.yaw += dx * 0.008;
+      state.pitch = Math.max(-1.2, Math.min(1.2, state.pitch + dy * 0.008));
+    });
+    canvas3d.addEventListener("pointerup", () => { state.dragging = false; });
+    canvas3d.addEventListener("wheel", e => {
+      e.preventDefault();
+      state.zoom = Math.max(0.55, Math.min(2.2, state.zoom - e.deltaY * 0.001));
+    }, { passive: false });
+
+    // Animation loop
+    let lastTs = 0;
+    let accum = 0;
+    function tick(now) {
+      if (!lastTs) lastTs = now;
+      const dt = Math.min(0.05, (now - lastTs) / 1000);
+      lastTs = now;
+
+      state.spinAngle += dt * 1.9;
+      if (state.mode === "offline" && state.playing) {
+        accum += dt * state.speed * 2.4;
+        if (accum >= 1) {
+          const steps = Math.floor(accum);
+          accum -= steps;
+          state.idx = (state.idx + steps) % currentSet().data.length;
+          updateUI();
+        }
+      }
+      render3D(now / 1000);
+      requestAnimationFrame(tick);
+    }
+
+    initBearingCards();
+    setDataset("set2");
+    window.addEventListener("resize", drawChart);
+    requestAnimationFrame(tick);
+
+    // Auto-detect Live InfluxDB backend when served via http:// (e.g. localhost:8000)
+    if (window.location.protocol.startsWith("http")) {
+      fetch("/api/latest", { cache: "no-store" })
+        .then(r => r.ok ? r.json() : null)
+        .then(data => {
+          if (data && data.mode === "live_influx" && data.has_data) {
+            setMode("live");
+          }
+        })
+        .catch(() => {});
+    }
+  </script>
+</body>
+</html>
