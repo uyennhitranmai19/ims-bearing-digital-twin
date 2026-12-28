@@ -9,7 +9,7 @@ import csv
 import json
 import os
 import time
-from collections import defaultdict
+from collections import defaultdict, deque
 from kafka import KafkaProducer
 
 
@@ -17,6 +17,8 @@ def load_rows(csv_path, test_set):
     by_ts = defaultdict(lambda: defaultdict(list))
     with open(csv_path, "r", encoding="utf-8") as f:
         for r in csv.DictReader(f):
+            if float(r["rms"]) <= 0.01:  # same dead-reading filter as the batch ETL
+                continue
             ts = r["timestamp"]
             b = int(r["bearing"])
             by_ts[ts][b].append(
@@ -29,16 +31,25 @@ def load_rows(csv_path, test_set):
                 }
             )
     events = []
+    # Last 5 snapshots per bearing, computed BEFORE stride/start-pct so SMA5 matches training
+    rms_hist = defaultdict(lambda: deque(maxlen=5))
+    kurt_hist = defaultdict(lambda: deque(maxlen=5))
     for ts in sorted(by_ts.keys()):
         for b in sorted(by_ts[ts].keys()):
             vals = by_ts[ts][b]
+            rms = sum(v["rms"] for v in vals) / len(vals)
+            kurt = max(v["kurtosis"] for v in vals)
+            rms_hist[b].append(rms)
+            kurt_hist[b].append(kurt)
             events.append(
                 {
                     "test_set": test_set,
                     "timestamp": ts,
                     "bearing": b,
-                    "rms": round(sum(v["rms"] for v in vals) / len(vals), 6),
-                    "kurtosis": round(max(v["kurtosis"] for v in vals), 4),
+                    "rms": round(rms, 6),
+                    "kurtosis": round(kurt, 4),
+                    "rms_sma5": round(sum(rms_hist[b]) / len(rms_hist[b]), 6),
+                    "kurt_sma5": round(sum(kurt_hist[b]) / len(kurt_hist[b]), 4),
                     "skewness": round(sum(v["skewness"] for v in vals) / len(vals), 4),
                     "variance": round(sum(v["variance"] for v in vals) / len(vals), 6),
                     "peak2peak": round(max(v["peak2peak"] for v in vals), 4),
@@ -64,7 +75,10 @@ def main():
 
     all_events = load_rows(csv_path, args.set)
     # Group by timestamp (4 bearings per snapshot) so stride/start-pct preserve complete 4-bearing snapshots
-    snapshots = [all_events[i:i + 4] for i in range(0, len(all_events), 4)]
+    by_snapshot = defaultdict(list)
+    for evt in all_events:
+        by_snapshot[evt["timestamp"]].append(evt)
+    snapshots = list(by_snapshot.values())
     start_idx = max(0, min(len(snapshots) - 1, int(len(snapshots) * args.start_pct)))
     selected = snapshots[start_idx::max(1, args.stride)]
     events = [evt for snap in selected for evt in snap]
@@ -81,7 +95,9 @@ def main():
 
     try:
         for i, evt in enumerate(events):
-            producer.send(args.topic, value=evt)
+            evt["sent_at_ms"] = int(time.time() * 1000)  # unique InfluxDB time per replayed event
+            key = f"{evt['test_set']}-B{evt['bearing']}".encode("utf-8")  # keeps each bearing ordered
+            producer.send(args.topic, key=key, value=evt)
             if (i + 1) % 4 == 0:
                 producer.flush()
             if (i + 1) % 20 == 0 or (i + 1) == len(events):

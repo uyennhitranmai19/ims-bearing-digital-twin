@@ -7,9 +7,9 @@ Reads JSON telemetry from Kafka -> runs saved MLlib PipelineModels (KMeans + Ran
 import os
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
-from pyspark.sql.types import StructType, StructField, StringType, IntegerType, DoubleType
+from pyspark.sql.types import StructType, StructField, StringType, IntegerType, DoubleType, LongType
 from pyspark.ml import PipelineModel
-from influxdb_client import InfluxDBClient, Point
+from influxdb_client import InfluxDBClient, Point, WritePrecision
 from influxdb_client.client.write_api import SYNCHRONOUS
 
 SCHEMA = StructType(
@@ -22,6 +22,9 @@ SCHEMA = StructType(
         StructField("skewness", DoubleType()),
         StructField("variance", DoubleType()),
         StructField("peak2peak", DoubleType()),
+        StructField("rms_sma5", DoubleType()),
+        StructField("kurt_sma5", DoubleType()),
+        StructField("sent_at_ms", LongType()),
     ]
 )
 
@@ -83,6 +86,8 @@ def write_batch_to_influx(batch_df, batch_id):
                 .field("peak2peak", float(r["peak2peak"]))
                 .field("cluster", int(r["cluster"]))
                 .field("pred_code", int(r["prediction"]))
+                # Without an explicit time, same-tag points in one write overwrite each other
+                .time(int(r["sent_at_ms"]), WritePrecision.MS)
             )
             points.append(p)
         write_api.write(bucket=influx_bucket, org=influx_org, record=points)
@@ -110,16 +115,15 @@ def main():
         .option("kafka.bootstrap.servers", kafka_bootstrap)
         .option("subscribe", kafka_topic)
         .option("startingOffsets", "latest")
+        .option("failOnDataLoss", "false")
         .load()
     )
 
     parsed = (
         raw_stream.select(F.from_json(F.col("value").cast("string"), SCHEMA).alias("d"))
         .select("d.*")
-        .dropna(subset=["rms", "kurtosis"])
-        # Approximate SMA columns in stateless streaming MVP (replace with stateful window later)
-        .withColumn("rms_sma5", F.col("rms"))
-        .withColumn("kurt_sma5", F.col("kurtosis"))
+        .dropna(subset=["rms", "kurtosis", "skewness", "variance", "peak2peak",
+                        "rms_sma5", "kurt_sma5", "sent_at_ms"])
     )
 
     def process_batch(df, batch_id):
@@ -128,7 +132,7 @@ def main():
         k_out = kmeans_model.transform(df).drop("raw_features", "features")
         full_out = rf_model.transform(k_out).select(
             "test_set", "timestamp", "bearing", "rms", "kurtosis",
-            "skewness", "variance", "peak2peak", "cluster", "prediction",
+            "skewness", "variance", "peak2peak", "cluster", "prediction", "sent_at_ms",
         )
         write_batch_to_influx(full_out, batch_id)
 
