@@ -18,8 +18,8 @@ Dữ liệu: dataset/2_IMS_Bearing/processed_features/test*_features.csv
 - **Ảnh hưởng của `--executor-memory`**: So sánh cấu hình A (`1g`) và D (`2g`) đánh giá tác động của bộ nhớ executor lên thời gian xử lý.
 - **Ảnh hưởng của AQE (`E`) và `cache()` (`F`)**: AQE tự động tối ưu phân vùng shuffle; `cache()` đặt sau `Window` giúp tiết kiệm tính toán ở action thứ 2 (`agg().collect()`).
 
-## 3. Bằng chứng Spark Master UI (`:8080`)
-- Đã xác nhận đủ 6 cấu hình `bench-A` đến `bench-F` hoàn thành (`FINISHED`), phân bổ đúng số core (`2`) và bộ nhớ executor (`1024 MiB` / `2.0 GiB`).
-- *Ghi chú về `:4040`*: Giao diện Spark Application UI (`:4040`) không mở trực tiếp từ host qua proxy Docker Desktop trên macOS trong phiên chụp; toàn bộ bằng chứng thực thi đã được ghi nhận qua Spark Master UI (`:8080`).
+## 3. Bằng chứng Spark UI (`:4040` và `:8080`)
+- Đã truy cập trực tiếp Spark Application UI (`:4040`) để ghi nhận Stages, Tasks và Executors, kết hợp Spark Master UI (`:8080`) xác nhận đủ 6 cấu hình `bench-A` đến `bench-F` hoàn thành (`FINISHED`).
 
+![Spark Application UI 4040](images/spark_ui_4040.jpg)
 ![Spark Master UI 8080](images/spark_master_8080.jpg)
