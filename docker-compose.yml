@@ -1,0 +1,99 @@
+services:
+  spark-master:
+    image: ims-spark:4.0.0
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.spark
+    container_name: ims-spark-master
+    command: /opt/spark/bin/spark-class org.apache.spark.deploy.master.Master --host spark-master --port 7077 --webui-port 8080
+    environment:
+      - PYSPARK_PYTHON=python3
+      - PYSPARK_DRIVER_PYTHON=python3
+      - KAFKA_BOOTSTRAP=kafka:29092
+      - INFLUX_URL=http://influxdb:8086
+      - INFLUX_ORG=${INFLUX_ORG:-uit-bigdata}
+      - INFLUX_BUCKET=${INFLUX_BUCKET:-ims_bearing}
+      - INFLUX_TOKEN=${INFLUX_TOKEN:-ims-dev-token-team3}
+      - MINIO_ENDPOINT=http://minio:9000
+      - MINIO_ROOT_USER=${MINIO_ROOT_USER:-admin}
+      - MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD:-password123}
+    ports:
+      - "8080:8080"   # Spark Master Web UI
+      - "7077:7077"   # Spark Master RPC
+      - "4040:4040"   # Spark Application UI (while a job runs)
+      - "8000:8000"   # Web 3D Digital Twin + /api/latest
+    volumes:
+      - .:/opt/project
+      - ${DATASET_PATH:-./dataset}:/opt/project/dataset
+    working_dir: /opt/project
+
+  spark-worker:
+    image: ims-spark:4.0.0
+    container_name: ims-spark-worker
+    depends_on:
+      - spark-master
+    command: /opt/spark/bin/spark-class org.apache.spark.deploy.worker.Worker --webui-port 8081 --cores 2 --memory 2G spark://spark-master:7077
+    environment:
+      - PYSPARK_PYTHON=python3
+    ports:
+      - "8081:8081"   # Spark Worker Web UI
+    volumes:
+      - .:/opt/project
+      - ${DATASET_PATH:-./dataset}:/opt/project/dataset
+    working_dir: /opt/project
+
+  kafka:
+    image: apache/kafka:4.0.0
+    container_name: ims-kafka
+    ports:
+      - "9092:9092"   # Access from host PC (Windows/Mac/Ubuntu)
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:29092,EXTERNAL://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,EXTERNAL://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+
+  influxdb:
+    image: influxdb:2.7
+    container_name: ims-influxdb
+    ports:
+      - "8086:8086"   # InfluxDB Web UI & API
+    environment:
+      # Auto-initializes on first run so teammates don't have to click through setup manually
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: ${INFLUX_USER:-admin}
+      DOCKER_INFLUXDB_INIT_PASSWORD: ${INFLUX_PASSWORD:-password123}
+      DOCKER_INFLUXDB_INIT_ORG: ${INFLUX_ORG:-uit-bigdata}
+      DOCKER_INFLUXDB_INIT_BUCKET: ${INFLUX_BUCKET:-ims_bearing}
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${INFLUX_TOKEN:-ims-dev-token-team3}
+    volumes:
+      - influxdb_data:/var/lib/influxdb2
+
+  minio:
+    image: minio/minio:latest
+    container_name: ims-minio
+    command: server /data --console-address ":9001"
+    ports:
+      - "9000:9000"   # MinIO S3 API
+      - "9001:9001"   # MinIO Web Console
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-admin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-password123}
+    volumes:
+      - minio_data:/data
+
+volumes:
+  kafka_data:
+  influxdb_data:
+  minio_data:
